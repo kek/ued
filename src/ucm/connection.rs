@@ -1,6 +1,33 @@
 use std::process::{Child, Command, Stdio};
 use crate::ucm::client::UcmClient;
 
+/// Get candidate host addresses to try for connecting to services on the host machine.
+/// Covers: localhost, UCM_HOST env var, and default gateway (for VMs like Lima).
+pub fn candidate_hosts() -> Vec<String> {
+    let mut hosts = vec!["127.0.0.1".to_string()];
+
+    if let Ok(host) = std::env::var("UCM_HOST") {
+        if !hosts.contains(&host) {
+            hosts.insert(0, host);
+        }
+    }
+
+    if let Ok(output) = std::process::Command::new("ip")
+        .args(["route", "show", "default"])
+        .output()
+    {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        if let Some(gw) = stdout.split_whitespace().nth(2) {
+            let gw = gw.to_string();
+            if !hosts.contains(&gw) {
+                hosts.push(gw);
+            }
+        }
+    }
+
+    hosts
+}
+
 pub struct UcmConnection {
     client: UcmClient,
     child: Option<Child>,
@@ -10,19 +37,25 @@ pub struct UcmConnection {
 
 impl UcmConnection {
     /// Try to connect to an existing UCM, or spawn one.
+    /// Tries localhost first, then the default gateway (for VM environments like Lima).
     pub async fn connect() -> Option<Self> {
-        // Try default port first
-        let client = UcmClient::new("http://127.0.0.1:5858", "codebase");
-        if let Ok(current) = client.current().await {
-            return Some(Self {
-                client,
-                child: None,
-                project: current.project,
-                branch: current.branch,
-            });
+        // Hosts to try, in order
+        let hosts = candidate_hosts();
+
+        for host in &hosts {
+            let url = format!("http://{}:5858", host);
+            let client = UcmClient::new(&url, "codebase");
+            if let Ok(current) = client.current().await {
+                return Some(Self {
+                    client,
+                    child: None,
+                    project: current.project,
+                    branch: current.branch,
+                });
+            }
         }
 
-        // Try to spawn UCM
+        // Try to spawn UCM locally
         let child = Command::new("ucm")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -30,21 +63,24 @@ impl UcmConnection {
             .spawn()
             .ok()?;
 
-        // Wait briefly for UCM to start its HTTP server
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
 
-        let client = UcmClient::new("http://127.0.0.1:5858", "codebase");
-        if let Ok(current) = client.current().await {
-            return Some(Self {
-                client,
-                child: Some(child),
-                project: current.project,
-                branch: current.branch,
-            });
+        for host in &hosts {
+            let url = format!("http://{}:5858", host);
+            let client = UcmClient::new(&url, "codebase");
+            if let Ok(current) = client.current().await {
+                return Some(Self {
+                    client,
+                    child: Some(child),
+                    project: current.project,
+                    branch: current.branch,
+                });
+            }
         }
 
         None
     }
+
 
     pub fn client(&self) -> &UcmClient {
         &self.client

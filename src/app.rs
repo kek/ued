@@ -74,8 +74,13 @@ impl App {
             }
         }
 
-        // Try to connect to LSP
-        self.lsp = LspClient::connect("127.0.0.1", 5757).await;
+        // Try to connect to LSP (try multiple hosts for VM environments)
+        for host in crate::ucm::connection::candidate_hosts() {
+            if let Some(client) = LspClient::connect(&host, 5757).await {
+                self.lsp = Some(client);
+                break;
+            }
+        }
 
         // Send didOpen if LSP connected and editor has content
         if let (Some(lsp), Some(editor)) = (&self.lsp, &self.editor) {
