@@ -52,6 +52,11 @@ impl EditorState {
         Ok(())
     }
 
+    pub fn write_scratch(&self, path: &str) -> color_eyre::Result<()> {
+        std::fs::write(path, &self.source)?;
+        Ok(())
+    }
+
     pub fn mode(&self) -> Mode { self.mode }
     pub fn source(&self) -> &str { &self.source }
     pub fn ast(&self) -> &AstNode { &self.ast }

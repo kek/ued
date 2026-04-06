@@ -11,6 +11,7 @@ pub struct Command {
 pub enum CommandAction {
     NavigateUp, NavigateDown, NavigateLeft, NavigateRight,
     NextSlot, PrevSlot, EnterTextMode, Save, Quit,
+    UcmAdd, UcmUpdate,
 }
 
 pub struct CommandRegistry {

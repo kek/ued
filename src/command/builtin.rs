@@ -47,6 +47,16 @@ pub fn register(registry: &mut CommandRegistry) {
             description: "Quit the editor".to_string(),
             action: CommandAction::Quit,
         },
+        Command {
+            name: "UCM: add to codebase".to_string(),
+            description: "Add current definition to the Unison codebase".to_string(),
+            action: CommandAction::UcmAdd,
+        },
+        Command {
+            name: "UCM: update in codebase".to_string(),
+            description: "Update current definition in the Unison codebase".to_string(),
+            action: CommandAction::UcmUpdate,
+        },
     ];
     for cmd in commands {
         registry.register(cmd);
