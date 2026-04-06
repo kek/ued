@@ -107,6 +107,11 @@ pub fn register(registry: &mut CommandRegistry) {
             description: "Swap the current node with its previous sibling".to_string(),
             action: CommandAction::SwapLeft,
         },
+        Command {
+            name: "Reload extensions".to_string(),
+            description: "Re-discover Unison extensions from ued.extensions namespace".to_string(),
+            action: CommandAction::ReloadExtensions,
+        },
     ];
     for cmd in commands {
         registry.register(cmd);

@@ -14,6 +14,9 @@ const HELP_LINES: &[(&str, &str)] = &[
     ("Ctrl-S", "Save file"),
     ("Ctrl-C", "Quit"),
     ("F1", "Toggle this help"),
+    ("Ctrl-P + ext name", "Run a Unison extension command"),
+    ("Ctrl-P + reload", "Reload extensions from codebase"),
+    ("Ctrl-Left/Right", "Switch focus between panels"),
 ];
 
 pub fn render(frame: &mut Frame, area: Rect, editor: &EditorState, show_help: bool) {

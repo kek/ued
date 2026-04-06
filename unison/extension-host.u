@@ -1,0 +1,15 @@
+-- ued extension host
+-- Reads JSON commands from stdin, dispatches to extension functions,
+-- writes JSON responses to stdout.
+--
+-- This is a minimal bootstrap that proves the IPC protocol works.
+-- It responds with noop for any input.
+
+extension.host : '{IO, Exception} ()
+extension.host _ =
+  loop : '{IO, Exception} ()
+  loop _ =
+    line = io.stdIn |> getLine
+    io.stdOut |> putText "{\"type\":\"noop\"}\n"
+    loop()
+  loop()

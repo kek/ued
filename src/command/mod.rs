@@ -22,6 +22,8 @@ pub enum CommandAction {
     ExtractBinding,
     SwapRight,
     SwapLeft,
+    RunExtension(String),
+    ReloadExtensions,
 }
 
 pub struct CommandRegistry {

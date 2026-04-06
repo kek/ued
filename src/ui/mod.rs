@@ -13,7 +13,7 @@ use crate::ui::browser_state::BrowserState;
 use crate::ui::command_palette::CommandPaletteState;
 use crate::ui::docs_state::DocsState;
 
-pub fn render(frame: &mut Frame, editor: &EditorState, palette: &CommandPaletteState, registry: &CommandRegistry, show_help: bool, browser: &BrowserState, docs: &DocsState) {
+pub fn render(frame: &mut Frame, editor: &EditorState, palette: &CommandPaletteState, registry: &CommandRegistry, show_help: bool, browser: &BrowserState, docs: &DocsState, ext_count: usize) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(1), Constraint::Length(1)])
@@ -27,6 +27,6 @@ pub fn render(frame: &mut Frame, editor: &EditorState, palette: &CommandPaletteS
     browser_panel::render(frame, columns[0], browser);
     editor_panel::render(frame, columns[1], editor, show_help);
     docs_panel::render(frame, columns[2], docs);
-    status_bar::render(frame, chunks[1], editor);
+    status_bar::render(frame, chunks[1], editor, ext_count);
     command_palette::render(frame, palette, registry);
 }

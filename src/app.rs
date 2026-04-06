@@ -4,6 +4,9 @@ use crate::ast::parser::UnisonParser;
 use crate::command::{CommandAction, CommandRegistry};
 use crate::editor::navigation::handle_structural_key;
 use crate::editor::state::EditorState;
+use crate::extension::host::ExtensionHost;
+use crate::extension::registry::ExtensionRegistry;
+use crate::extension::protocol::ExtensionRequest;
 use crate::lsp::client::{LspClient, LspEvent};
 use crate::ucm::connection::UcmConnection;
 use crate::ui;
@@ -29,6 +32,8 @@ pub struct App {
     pub docs: DocsState,
     focus: Focus,
     lsp: Option<LspClient>,
+    ext_host: Option<ExtensionHost>,
+    ext_registry: ExtensionRegistry,
 }
 
 impl App {
@@ -45,6 +50,8 @@ impl App {
             docs: DocsState::new(),
             focus: Focus::Editor,
             lsp: None,
+            ext_host: None,
+            ext_registry: ExtensionRegistry::new(),
         }
     }
 
@@ -72,6 +79,19 @@ impl App {
             if let Ok(listing) = ucm.client().list_namespace(&ucm.project, &ucm.branch, "").await {
                 self.browser.load_root(&listing);
             }
+        }
+
+        // Discover extensions
+        if let Some(ref ucm) = self.ucm {
+            self.ext_registry.discover(ucm.client(), &ucm.project, &ucm.branch).await;
+        }
+        // Register discovered extensions as commands
+        for ext in self.ext_registry.all() {
+            self.registry.register(crate::command::Command {
+                name: ext.name.clone(),
+                description: ext.description.clone(),
+                action: CommandAction::RunExtension(ext.name.clone()),
+            });
         }
 
         // Try to connect to LSP (try multiple hosts for VM environments)
@@ -147,7 +167,7 @@ impl App {
 
     fn render(&self, frame: &mut Frame) {
         if let Some(ref editor) = self.editor {
-            ui::render(frame, editor, &self.palette, &self.registry, self.show_help, &self.browser, &self.docs);
+            ui::render(frame, editor, &self.palette, &self.registry, self.show_help, &self.browser, &self.docs, self.ext_registry.all().len());
         }
     }
 
@@ -197,7 +217,7 @@ impl App {
         editor.apply_transform(0, len, &new_source, parser);
     }
 
-    fn handle_palette_key(&mut self, code: KeyCode) {
+    async fn handle_palette_key(&mut self, code: KeyCode) {
         // Handle prompt input first
         if self.palette.is_prompting() {
             match code {
@@ -267,6 +287,13 @@ impl App {
                     } else if matches!(action, CommandAction::ExtractBinding) {
                         self.palette.query.clear();
                         self.palette.start_prompt("Extract as".to_string(), action);
+                    } else if let CommandAction::RunExtension(ref name) = action {
+                        let name = name.clone();
+                        self.palette.close();
+                        self.run_extension(&name).await;
+                    } else if matches!(action, CommandAction::ReloadExtensions) {
+                        self.palette.close();
+                        self.reload_extensions().await;
                     } else {
                         self.palette.close();
                         if Self::is_transform(&action) {
@@ -311,6 +338,67 @@ impl App {
             | CommandAction::WrapMatch | CommandAction::WrapLambda | CommandAction::WrapHandler
             | CommandAction::Unwrap | CommandAction::ExtractBinding
             | CommandAction::SwapRight | CommandAction::SwapLeft => {}
+            CommandAction::RunExtension(_) | CommandAction::ReloadExtensions => {}
+        }
+    }
+
+    async fn run_extension(&mut self, name: &str) {
+        let (source, start, end, kind, text) = {
+            let Some(editor) = self.editor.as_ref() else { return };
+            let node = editor.current_node();
+            (
+                editor.source().to_string(),
+                node.span.start_byte,
+                node.span.end_byte,
+                node.kind.clone(),
+                node.text.clone(),
+            )
+        };
+
+        let request = ExtensionRequest {
+            command: name.to_string(),
+            source,
+            selection_start: start,
+            selection_end: end,
+            node_kind: kind,
+            node_text: text,
+        };
+
+        if let Some(ref mut host) = self.ext_host {
+            if let Some(response) = host.execute(&request).await {
+                use crate::extension::protocol::ExtensionResponse;
+                match response {
+                    ExtensionResponse::Replace { source } => {
+                        if let Some(ref mut editor) = self.editor {
+                            let len = editor.source().len();
+                            editor.apply_transform(0, len, &source, &mut self.parser);
+                        }
+                    }
+                    ExtensionResponse::Message { text } => {
+                        self.docs.definition_name = Some("Extension".to_string());
+                        self.docs.definition_type = Some(text);
+                    }
+                    ExtensionResponse::Error { message } => {
+                        self.docs.definition_name = Some("Extension Error".to_string());
+                        self.docs.definition_type = Some(message);
+                    }
+                    ExtensionResponse::Noop => {}
+                }
+            }
+        }
+    }
+
+    async fn reload_extensions(&mut self) {
+        self.ext_registry = ExtensionRegistry::new();
+        if let Some(ref ucm) = self.ucm {
+            self.ext_registry.discover(ucm.client(), &ucm.project, &ucm.branch).await;
+        }
+        for ext in self.ext_registry.all() {
+            self.registry.register(crate::command::Command {
+                name: ext.name.clone(),
+                description: ext.description.clone(),
+                action: CommandAction::RunExtension(ext.name.clone()),
+            });
         }
     }
 
@@ -330,7 +418,7 @@ impl App {
 
                 // Handle palette input when open
                 if self.palette.is_open {
-                    self.handle_palette_key(code);
+                    self.handle_palette_key(code).await;
                     return Ok(());
                 }
 
