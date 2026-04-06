@@ -2,6 +2,7 @@ pub mod app;
 pub mod ast;
 pub mod command;
 pub mod editor;
+pub mod extension;
 pub mod lsp;
 pub mod terminal;
 pub mod ucm;
