@@ -17,11 +17,23 @@ pub fn handle_text_key(
         return TextResult::NotHandled;
     }
     match code {
-        KeyCode::Esc => { editor.exit_text_mode(); TextResult::Handled }
-        KeyCode::Backspace => { editor.backspace(); TextResult::Handled }
+        KeyCode::Esc => {
+            editor.exit_text_mode();
+            TextResult::Handled
+        }
+        KeyCode::Backspace => {
+            editor.backspace();
+            TextResult::Handled
+        }
+        KeyCode::Enter => {
+            // Commit: try to snap the text buffer into the AST
+            if !editor.text_buffer().is_empty() {
+                editor.try_snap(parser);
+            }
+            TextResult::Handled
+        }
         KeyCode::Char(ch) => {
             editor.insert_char(ch);
-            editor.try_snap(parser);  // Task 9: snap detection
             TextResult::Handled
         }
         _ => TextResult::NotHandled,

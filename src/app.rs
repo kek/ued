@@ -130,7 +130,6 @@ impl App {
                 match mode {
                     Mode::Structural => {
                         match code {
-                            KeyCode::Char('q') => { self.should_quit = true; return Ok(()); }
                             KeyCode::Char('p') if modifiers.contains(KeyModifiers::CONTROL) => {
                                 self.palette.open();
                                 return Ok(());
@@ -144,7 +143,17 @@ impl App {
                             _ => {}
                         }
                     }
-                    Mode::TextInput => {}
+                    Mode::TextInput => {
+                        match code {
+                            KeyCode::Char('s') if modifiers.contains(KeyModifiers::CONTROL) => {
+                                if let Some(ref editor) = self.editor {
+                                    let _ = editor.save();
+                                }
+                                return Ok(());
+                            }
+                            _ => {}
+                        }
+                    }
                 }
 
                 let editor = match self.editor.as_mut() {
@@ -157,7 +166,11 @@ impl App {
                         crate::editor::text_input::handle_text_key(editor, code, modifiers, parser);
                     }
                     Mode::Structural => match code {
-                        KeyCode::Enter => editor.enter_text_mode(),
+                        // Typing any character immediately enters text mode
+                        KeyCode::Char(ch) => {
+                            editor.enter_text_mode();
+                            editor.insert_char(ch);
+                        }
                         _ => { handle_structural_key(editor, code, modifiers); }
                     },
                 }

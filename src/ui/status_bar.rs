@@ -20,7 +20,7 @@ pub fn render(frame: &mut Frame, area: Rect, editor: &EditorState) {
         Span::styled(breadcrumb, Style::default().fg(Color::Rgb(148, 163, 184))),
         Span::styled(" │ ", Style::default().fg(Color::Rgb(100, 116, 139))),
         Span::styled(node_kind, Style::default().fg(Color::Rgb(34, 211, 238))),
-        Span::styled(" │ Ctrl-P: commands  q: quit", Style::default().fg(Color::Rgb(100, 116, 139))),
+        Span::styled(" │ Ctrl-P: commands  Esc: structural  Enter: commit", Style::default().fg(Color::Rgb(100, 116, 139))),
     ];
     let bar = ratatui::text::Line::from(spans);
     let paragraph = ratatui::widgets::Paragraph::new(bar)

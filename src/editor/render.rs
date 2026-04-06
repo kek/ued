@@ -23,7 +23,7 @@ fn operator_style() -> Style {
 }
 
 fn selected_bg() -> Style {
-    Style::default().bg(Color::Rgb(30, 27, 75))
+    Style::default().bg(Color::Rgb(55, 48, 120))
 }
 
 fn style_for_kind(kind: &str) -> Style {
