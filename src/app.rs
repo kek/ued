@@ -40,13 +40,15 @@ impl App {
         }
     }
 
-    pub fn run(&mut self, terminal: &mut crate::terminal::Tui) -> color_eyre::Result<()> {
+    pub async fn run(&mut self, terminal: &mut crate::terminal::Tui) -> color_eyre::Result<()> {
         if self.editor.is_none() {
             self.open_source("example : Nat -> Nat\nexample n =\n  n + 1\n");
         }
         while !self.should_quit {
             terminal.draw(|frame| self.render(frame))?;
-            self.handle_events()?;
+            if crossterm::event::poll(std::time::Duration::from_millis(50))? {
+                self.handle_events()?;
+            }
         }
         Ok(())
     }
