@@ -146,6 +146,52 @@ impl App {
         }
     }
 
+    fn is_transform(action: &CommandAction) -> bool {
+        matches!(action,
+            CommandAction::WrapParens | CommandAction::WrapLet | CommandAction::WrapIf
+            | CommandAction::WrapMatch | CommandAction::WrapLambda | CommandAction::WrapHandler
+            | CommandAction::Unwrap | CommandAction::ExtractBinding
+            | CommandAction::SwapRight | CommandAction::SwapLeft
+        )
+    }
+
+    fn execute_transform(editor: &mut EditorState, parser: &mut UnisonParser, action: &CommandAction) {
+        use crate::editor::transforms;
+        let node = editor.current_node();
+        let start = node.span.start_byte;
+        let end = node.span.end_byte;
+
+        let new_source = match action {
+            CommandAction::WrapParens => transforms::wrap_parens(editor.source(), start, end),
+            CommandAction::WrapIf => transforms::wrap_if(editor.source(), start, end),
+            CommandAction::WrapMatch => transforms::wrap_match(editor.source(), start, end),
+            CommandAction::WrapLambda => transforms::wrap_lambda(editor.source(), start, end),
+            CommandAction::WrapHandler => transforms::wrap_handler(editor.source(), start, end),
+            CommandAction::WrapLet => transforms::wrap_let(editor.source(), start, end, "_name"),
+            CommandAction::ExtractBinding => transforms::extract_binding(editor.source(), start, end, "_extracted"),
+            CommandAction::Unwrap => transforms::unwrap_outer(editor.source(), start, end),
+            CommandAction::SwapRight => {
+                if let Some(next) = editor.sibling_node(1) {
+                    let ns = next.span.start_byte;
+                    let ne = next.span.end_byte;
+                    transforms::swap_spans(editor.source(), (start, end), (ns, ne))
+                } else { return; }
+            }
+            CommandAction::SwapLeft => {
+                if let Some(prev) = editor.sibling_node(-1) {
+                    let ps = prev.span.start_byte;
+                    let pe = prev.span.end_byte;
+                    transforms::swap_spans(editor.source(), (ps, pe), (start, end))
+                } else { return; }
+            }
+            _ => return,
+        };
+
+        // Replace entire source with the transformed version
+        let len = editor.source().len();
+        editor.apply_transform(0, len, &new_source, parser);
+    }
+
     fn handle_palette_key(&mut self, code: KeyCode) {
         match code {
             KeyCode::Esc => {
@@ -162,13 +208,18 @@ impl App {
                 self.palette.insert_char(ch);
             }
             KeyCode::Enter => {
-                // Execute first match
                 let query = self.palette.query.clone();
                 let results = self.registry.search(&query);
                 if let Some(cmd) = results.first() {
                     let action = cmd.action.clone();
                     self.palette.close();
-                    self.execute_command(action);
+                    if Self::is_transform(&action) {
+                        if let Some(ref mut editor) = self.editor {
+                            Self::execute_transform(editor, &mut self.parser, &action);
+                        }
+                    } else {
+                        self.execute_command(action);
+                    }
                 } else {
                     self.palette.close();
                 }
@@ -199,6 +250,10 @@ impl App {
             CommandAction::UcmAdd | CommandAction::UcmUpdate => {
                 let _ = editor.write_scratch(".ued-scratch.u");
             }
+            CommandAction::WrapParens | CommandAction::WrapLet | CommandAction::WrapIf
+            | CommandAction::WrapMatch | CommandAction::WrapLambda | CommandAction::WrapHandler
+            | CommandAction::Unwrap | CommandAction::ExtractBinding
+            | CommandAction::SwapRight | CommandAction::SwapLeft => {}
         }
     }
 

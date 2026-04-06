@@ -12,6 +12,16 @@ pub enum CommandAction {
     NavigateUp, NavigateDown, NavigateLeft, NavigateRight,
     NextSlot, PrevSlot, EnterTextMode, Save, Quit,
     UcmAdd, UcmUpdate,
+    WrapParens,
+    WrapLet,
+    WrapIf,
+    WrapMatch,
+    WrapLambda,
+    WrapHandler,
+    Unwrap,
+    ExtractBinding,
+    SwapRight,
+    SwapLeft,
 }
 
 pub struct CommandRegistry {

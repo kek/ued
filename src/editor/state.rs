@@ -234,6 +234,37 @@ impl EditorState {
         false
     }
 
+    /// Apply a full source replacement and reparse.
+    pub fn apply_transform(&mut self, start: usize, end: usize, replacement: &str, parser: &mut UnisonParser) -> bool {
+        let mut new_source = String::with_capacity(self.source.len());
+        new_source.push_str(&self.source[..start]);
+        new_source.push_str(replacement);
+        new_source.push_str(&self.source[end..]);
+        if let Some(new_ast) = parser.parse_to_ast(&new_source) {
+            self.source = new_source;
+            self.ast = new_ast;
+            self.cursor_path.clear();
+            return true;
+        }
+        false
+    }
+
+    /// Get parent of current node. None if at root.
+    pub fn parent_for_current(&self) -> Option<&AstNode> {
+        if self.cursor_path.is_empty() { return None; }
+        Some(self.parent_node())
+    }
+
+    /// Get sibling at offset from current. 1=next, -1=prev.
+    pub fn sibling_node(&self, offset: i32) -> Option<&AstNode> {
+        if self.cursor_path.is_empty() { return None; }
+        let current_index = *self.cursor_path.last().unwrap();
+        let new_index = current_index as i32 + offset;
+        if new_index < 0 { return None; }
+        let parent = self.parent_node();
+        parent.children.get(new_index as usize)
+    }
+
     fn parent_node(&self) -> &AstNode {
         if self.cursor_path.is_empty() {
             return &self.ast;
