@@ -1,22 +1,39 @@
-use color_eyre::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
-use ratatui::{
-    prelude::*,
-    widgets::{Block, Borders, Paragraph},
-};
-
-use crate::terminal::Tui;
+use ratatui::prelude::*;
+use crate::ast::parser::UnisonParser;
+use crate::editor::navigation::handle_structural_key;
+use crate::editor::state::EditorState;
+use crate::ui;
 
 pub struct App {
     pub should_quit: bool,
+    pub editor: Option<EditorState>,
+    parser: UnisonParser,
 }
 
 impl App {
     pub fn new() -> Self {
-        Self { should_quit: false }
+        Self { should_quit: false, editor: None, parser: UnisonParser::new() }
     }
 
-    pub fn run(&mut self, terminal: &mut Tui) -> Result<()> {
+    pub fn open_file(&mut self, path: &str) -> color_eyre::Result<()> {
+        let source = std::fs::read_to_string(path)?;
+        let editor = EditorState::from_source(&source, &mut self.parser)
+            .ok_or_else(|| color_eyre::eyre::eyre!("Failed to parse {}", path))?;
+        self.editor = Some(editor);
+        Ok(())
+    }
+
+    pub fn open_source(&mut self, source: &str) {
+        if let Some(editor) = EditorState::from_source(source, &mut self.parser) {
+            self.editor = Some(editor);
+        }
+    }
+
+    pub fn run(&mut self, terminal: &mut crate::terminal::Tui) -> color_eyre::Result<()> {
+        if self.editor.is_none() {
+            self.open_source("example : Nat -> Nat\nexample n =\n  n + 1\n");
+        }
         while !self.should_quit {
             terminal.draw(|frame| self.render(frame))?;
             self.handle_events()?;
@@ -25,57 +42,28 @@ impl App {
     }
 
     fn render(&self, frame: &mut Frame) {
-        let area = frame.area();
-
-        // Split into three columns: 20% | 55% | 25%
-        let columns = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([
-                Constraint::Percentage(20),
-                Constraint::Percentage(55),
-                Constraint::Percentage(25),
-            ])
-            .split(area);
-
-        let browser_block = Block::default()
-            .title(" Browser ")
-            .borders(Borders::ALL);
-        let editor_block = Block::default()
-            .title(" Editor ")
-            .borders(Borders::ALL);
-        let docs_block = Block::default()
-            .title(" Docs ")
-            .borders(Borders::ALL);
-
-        let browser = Paragraph::new("(namespace browser)")
-            .block(browser_block)
-            .alignment(Alignment::Center);
-        let editor = Paragraph::new("(structural editor)")
-            .block(editor_block)
-            .alignment(Alignment::Center);
-        let docs = Paragraph::new("(documentation)")
-            .block(docs_block)
-            .alignment(Alignment::Center);
-
-        frame.render_widget(browser, columns[0]);
-        frame.render_widget(editor, columns[1]);
-        frame.render_widget(docs, columns[2]);
-    }
-
-    fn handle_events(&mut self) -> Result<()> {
-        if let Event::Key(key) = event::read()? {
-            self.handle_key(key);
+        if let Some(ref editor) = self.editor {
+            ui::render(frame, editor);
         }
-        Ok(())
     }
 
-    fn handle_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Char('q') => self.should_quit = true,
-            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+    fn handle_events(&mut self) -> color_eyre::Result<()> {
+        let event = event::read()?;
+        match event {
+            Event::Key(KeyEvent { code: KeyCode::Char('c'), modifiers, .. })
+                if modifiers.contains(KeyModifiers::CONTROL) => {
                 self.should_quit = true;
+            }
+            Event::Key(KeyEvent { code, modifiers, .. }) => {
+                if let Some(editor) = self.editor.as_mut() {
+                    match code {
+                        KeyCode::Char('q') => self.should_quit = true,
+                        _ => { handle_structural_key(editor, code, modifiers); }
+                    }
+                }
             }
             _ => {}
         }
+        Ok(())
     }
 }

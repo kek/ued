@@ -1,14 +1,11 @@
-mod app;
-mod terminal;
-
-use color_eyre::Result;
-
-fn main() -> Result<()> {
+fn main() -> color_eyre::Result<()> {
     color_eyre::install()?;
-
-    let mut tui = terminal::init()?;
-    let result = app::App::new().run(&mut tui);
-    terminal::restore(&mut tui)?;
-
+    let mut app = ued::app::App::new();
+    if let Some(path) = std::env::args().nth(1) {
+        app.open_file(&path)?;
+    }
+    let mut terminal = ued::terminal::init()?;
+    let result = app.run(&mut terminal);
+    ued::terminal::restore(&mut terminal)?;
     result
 }
