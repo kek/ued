@@ -58,10 +58,12 @@ pub struct PatchEntry {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct NamespaceListing {
+    #[serde(rename = "namespaceListingFQN")]
     pub namespace_listing_fqn: String,
+    #[serde(rename = "namespaceListingHash")]
     pub namespace_listing_hash: String,
+    #[serde(rename = "namespaceListingChildren")]
     pub namespace_listing_children: Vec<NamespaceChild>,
 }
 

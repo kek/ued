@@ -13,6 +13,20 @@ async fn connection_refused_returns_error() {
     assert!(result.is_err());
 }
 
+#[test]
+fn deserialize_namespace_listing() {
+    use ued::ucm::types::NamespaceListing;
+    let json = r###"{"namespaceListingChildren":[{"contents":{"termHash":"#abc","termName":"factorial","termTag":"Plain","termType":[{"annotation":{"contents":"##Nat","tag":"HashQualifier"},"segment":"##Nat"}]},"tag":"TermObject"},{"contents":{"namespaceHash":"#def","namespaceName":"lib","namespaceSize":9242},"tag":"Subnamespace"}],"namespaceListingFQN":"","namespaceListingHash":"#ghi"}"###;
+    match serde_json::from_str::<NamespaceListing>(json) {
+        Ok(listing) => {
+            assert_eq!(listing.namespace_listing_children.len(), 2);
+        }
+        Err(e) => {
+            panic!("deserialization failed: {}", e);
+        }
+    }
+}
+
 // Integration tests — only run with live UCM
 #[tokio::test]
 #[ignore]

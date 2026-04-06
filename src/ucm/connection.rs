@@ -49,13 +49,20 @@ impl UcmConnection {
         for host in &hosts {
             let url = format!("http://{}:5858", host);
             let client = UcmClient::new(&url, "codebase");
-            if let Ok(current) = client.current().await {
-                return Some(Self {
-                    client,
-                    child: None,
-                    project: current.project,
-                    branch: current.branch,
-                });
+            eprintln!("[ued] trying UCM at {}...", url);
+            match client.current().await {
+                Ok(current) => {
+                    eprintln!("[ued] connected to UCM: project={}, branch={}", current.project, current.branch);
+                    return Some(Self {
+                        client,
+                        child: None,
+                        project: current.project,
+                        branch: current.branch,
+                    });
+                }
+                Err(e) => {
+                    eprintln!("[ued] failed: {}", e);
+                }
             }
         }
 
