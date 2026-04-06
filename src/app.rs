@@ -193,6 +193,50 @@ impl App {
     }
 
     fn handle_palette_key(&mut self, code: KeyCode) {
+        // Handle prompt input first
+        if self.palette.is_prompting() {
+            match code {
+                KeyCode::Esc => {
+                    self.palette.close();
+                }
+                KeyCode::Backspace => {
+                    let is_empty = self.palette.prompt.as_ref().map_or(true, |p| p.input.is_empty());
+                    if is_empty {
+                        self.palette.close();
+                    } else if let Some(ref mut prompt) = self.palette.prompt {
+                        prompt.input.pop();
+                    }
+                }
+                KeyCode::Char(ch) => {
+                    if let Some(ref mut prompt) = self.palette.prompt {
+                        prompt.input.push(ch);
+                    }
+                }
+                KeyCode::Enter => {
+                    let (name, action) = match self.palette.prompt.take() {
+                        Some(p) => (p.input, p.action),
+                        None => return,
+                    };
+                    self.palette.close();
+                    if let Some(ref mut editor) = self.editor {
+                        use crate::editor::transforms;
+                        let node = editor.current_node();
+                        let start = node.span.start_byte;
+                        let end = node.span.end_byte;
+                        let new_source = match action {
+                            CommandAction::WrapLet => transforms::wrap_let(editor.source(), start, end, &name),
+                            CommandAction::ExtractBinding => transforms::extract_binding(editor.source(), start, end, &name),
+                            _ => return,
+                        };
+                        let len = editor.source().len();
+                        editor.apply_transform(0, len, &new_source, &mut self.parser);
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+
         match code {
             KeyCode::Esc => {
                 self.palette.close();
@@ -212,13 +256,21 @@ impl App {
                 let results = self.registry.search(&query);
                 if let Some(cmd) = results.first() {
                     let action = cmd.action.clone();
-                    self.palette.close();
-                    if Self::is_transform(&action) {
-                        if let Some(ref mut editor) = self.editor {
-                            Self::execute_transform(editor, &mut self.parser, &action);
-                        }
+                    if matches!(action, CommandAction::WrapLet) {
+                        self.palette.query.clear();
+                        self.palette.start_prompt("Binding name".to_string(), action);
+                    } else if matches!(action, CommandAction::ExtractBinding) {
+                        self.palette.query.clear();
+                        self.palette.start_prompt("Extract as".to_string(), action);
                     } else {
-                        self.execute_command(action);
+                        self.palette.close();
+                        if Self::is_transform(&action) {
+                            if let Some(ref mut editor) = self.editor {
+                                Self::execute_transform(editor, &mut self.parser, &action);
+                            }
+                        } else {
+                            self.execute_command(action);
+                        }
                     }
                 } else {
                     self.palette.close();
