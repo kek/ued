@@ -55,12 +55,24 @@ impl App {
                 self.should_quit = true;
             }
             Event::Key(KeyEvent { code, modifiers, .. }) => {
-                if let Some(editor) = self.editor.as_mut() {
-                    match code {
-                        KeyCode::Char('q') => self.should_quit = true,
-                        _ => { handle_structural_key(editor, code, modifiers); }
+                let editor = match self.editor.as_mut() {
+                    Some(e) => e,
+                    None => return Ok(()),
+                };
+                let parser = &mut self.parser;
+                use crate::editor::state::Mode;
+                let mut quit = false;
+                match editor.mode() {
+                    Mode::TextInput => {
+                        crate::editor::text_input::handle_text_key(editor, code, modifiers, parser);
                     }
+                    Mode::Structural => match code {
+                        KeyCode::Char('q') => quit = true,
+                        KeyCode::Enter => editor.enter_text_mode(),
+                        _ => { handle_structural_key(editor, code, modifiers); }
+                    },
                 }
+                if quit { self.should_quit = true; }
             }
             _ => {}
         }

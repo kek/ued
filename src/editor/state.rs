@@ -122,6 +122,73 @@ impl EditorState {
 
     pub fn cursor_path(&self) -> &[usize] { &self.cursor_path }
 
+    pub fn text_buffer(&self) -> &str { &self.text_buffer }
+
+    pub fn enter_text_mode(&mut self) {
+        self.mode = Mode::TextInput;
+        self.text_buffer.clear();
+    }
+
+    pub fn exit_text_mode(&mut self) {
+        self.mode = Mode::Structural;
+        self.text_buffer.clear();
+    }
+
+    pub fn insert_char(&mut self, ch: char) {
+        self.text_buffer.push(ch);
+    }
+
+    pub fn backspace(&mut self) {
+        if self.text_buffer.is_empty() {
+            self.exit_text_mode();
+        } else {
+            self.text_buffer.pop();
+        }
+    }
+
+    /// Try to parse the text buffer as a valid Unison expression.
+    /// If it parses without errors, splice into source and snap to structural mode.
+    pub fn try_snap(&mut self, parser: &mut UnisonParser) -> bool {
+        if self.text_buffer.is_empty() {
+            return false;
+        }
+        // Wrap in a minimal binding to test if it's a valid expression
+        let test_source = format!("_snap_ = {}\n", self.text_buffer);
+        if let Some(tree) = parser.parse(&test_source, None) {
+            let root = tree.root_node();
+            if !root.has_error() {
+                return self.splice_text_buffer(parser);  // Task 10
+            }
+        }
+        false
+    }
+
+    /// Replace the text of the current node with the text buffer contents,
+    /// then reparse the entire source.
+    pub fn splice_text_buffer(&mut self, parser: &mut UnisonParser) -> bool {
+        if self.text_buffer.is_empty() {
+            return false;
+        }
+        let node = self.current_node();
+        let start = node.span.start_byte;
+        let end = node.span.end_byte;
+
+        let mut new_source = String::with_capacity(self.source.len());
+        new_source.push_str(&self.source[..start]);
+        new_source.push_str(&self.text_buffer);
+        new_source.push_str(&self.source[end..]);
+
+        if let Some(new_ast) = parser.parse_to_ast(&new_source) {
+            self.source = new_source;
+            self.ast = new_ast;
+            self.cursor_path.clear();  // Reset to root
+            self.text_buffer.clear();
+            self.mode = Mode::Structural;
+            return true;
+        }
+        false
+    }
+
     fn parent_node(&self) -> &AstNode {
         let mut node = &self.ast;
         for &index in &self.cursor_path[..self.cursor_path.len() - 1] {
