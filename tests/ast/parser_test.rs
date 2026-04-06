@@ -1,3 +1,4 @@
+use ued::ast::node::AstNode;
 use ued::ast::parser::UnisonParser;
 
 #[test]
@@ -51,4 +52,28 @@ fn root_node_kind() {
     let tree = parser.parse(source, None).expect("parse failed");
     let root = tree.root_node();
     println!("root node kind: {}", root.kind());
+}
+
+#[test]
+fn parse_to_ast_factorial() {
+    let source = include_str!("../../fixtures/factorial.u");
+    let mut parser = UnisonParser::new();
+    let ast = parser.parse_to_ast(source).expect("parse_to_ast failed");
+
+    // Root should have children (the definitions)
+    assert!(!ast.children.is_empty(), "AST root should have children");
+
+    // Print tree for debugging during development
+    fn print_ast(node: &AstNode, depth: usize) {
+        let indent = "  ".repeat(depth);
+        if node.is_leaf() {
+            println!("{}{}: {:?}", indent, node.kind, node.text);
+        } else {
+            println!("{}{}", indent, node.kind);
+        }
+        for child in node.children() {
+            print_ast(child, depth + 1);
+        }
+    }
+    print_ast(&ast, 0);
 }
