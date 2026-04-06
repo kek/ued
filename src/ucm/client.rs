@@ -8,7 +8,11 @@ pub struct UcmClient {
 impl UcmClient {
     pub fn new(host_url: &str, token: &str) -> Self {
         Self {
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .connect_timeout(std::time::Duration::from_secs(2))
+                .timeout(std::time::Duration::from_secs(5))
+                .build()
+                .unwrap_or_default(),
             base_url: format!("{}/{}/api", host_url, token),
         }
     }

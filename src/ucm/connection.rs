@@ -12,15 +12,19 @@ pub fn candidate_hosts() -> Vec<String> {
         }
     }
 
-    if let Ok(output) = std::process::Command::new("ip")
-        .args(["route", "show", "default"])
-        .output()
-    {
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        if let Some(gw) = stdout.split_whitespace().nth(2) {
-            let gw = gw.to_string();
-            if !hosts.contains(&gw) {
-                hosts.push(gw);
+    // Try common paths for `ip` command
+    for ip_cmd in &["/usr/sbin/ip", "/sbin/ip", "ip"] {
+        if let Ok(output) = std::process::Command::new(ip_cmd)
+            .args(["route", "show", "default"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if let Some(gw) = stdout.split_whitespace().nth(2) {
+                let gw = gw.to_string();
+                if !hosts.contains(&gw) {
+                    hosts.push(gw);
+                }
+                break;
             }
         }
     }
