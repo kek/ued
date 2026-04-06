@@ -13,6 +13,7 @@ pub struct EditorState {
     cursor_path: Vec<usize>,
     mode: Mode,
     text_buffer: String,
+    file_path: Option<String>,
 }
 
 impl EditorState {
@@ -24,7 +25,31 @@ impl EditorState {
             cursor_path: vec![],
             mode: Mode::Structural,
             text_buffer: String::new(),
+            file_path: None,
         })
+    }
+
+    pub fn from_file(path: &str, parser: &mut UnisonParser) -> color_eyre::Result<Self> {
+        let source = std::fs::read_to_string(path)?;
+        let ast = parser.parse_to_ast(&source)
+            .ok_or_else(|| color_eyre::eyre::eyre!("Failed to parse {}", path))?;
+        Ok(Self {
+            source,
+            ast,
+            cursor_path: vec![],
+            mode: Mode::Structural,
+            text_buffer: String::new(),
+            file_path: Some(path.to_string()),
+        })
+    }
+
+    pub fn file_path(&self) -> Option<&str> { self.file_path.as_deref() }
+
+    pub fn save(&self) -> color_eyre::Result<()> {
+        if let Some(ref path) = self.file_path {
+            std::fs::write(path, &self.source)?;
+        }
+        Ok(())
     }
 
     pub fn mode(&self) -> Mode { self.mode }

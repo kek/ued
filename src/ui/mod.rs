@@ -1,12 +1,15 @@
 pub mod browser_panel;
+pub mod command_palette;
 pub mod docs_panel;
 pub mod editor_panel;
 pub mod status_bar;
 
 use ratatui::prelude::*;
+use crate::command::CommandRegistry;
 use crate::editor::state::EditorState;
+use crate::ui::command_palette::CommandPaletteState;
 
-pub fn render(frame: &mut Frame, editor: &EditorState) {
+pub fn render(frame: &mut Frame, editor: &EditorState, palette: &CommandPaletteState, registry: &CommandRegistry) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([Constraint::Min(1), Constraint::Length(1)])
@@ -21,4 +24,5 @@ pub fn render(frame: &mut Frame, editor: &EditorState) {
     editor_panel::render(frame, columns[1], editor);
     docs_panel::render(frame, columns[2]);
     status_bar::render(frame, chunks[1], editor);
+    command_palette::render(frame, palette, registry);
 }

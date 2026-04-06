@@ -1,25 +1,33 @@
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::prelude::*;
 use crate::ast::parser::UnisonParser;
+use crate::command::{CommandAction, CommandRegistry};
 use crate::editor::navigation::handle_structural_key;
 use crate::editor::state::EditorState;
 use crate::ui;
+use crate::ui::command_palette::CommandPaletteState;
 
 pub struct App {
     pub should_quit: bool,
     pub editor: Option<EditorState>,
     parser: UnisonParser,
+    palette: CommandPaletteState,
+    registry: CommandRegistry,
 }
 
 impl App {
     pub fn new() -> Self {
-        Self { should_quit: false, editor: None, parser: UnisonParser::new() }
+        Self {
+            should_quit: false,
+            editor: None,
+            parser: UnisonParser::new(),
+            palette: CommandPaletteState::new(),
+            registry: CommandRegistry::new_with_builtins(),
+        }
     }
 
     pub fn open_file(&mut self, path: &str) -> color_eyre::Result<()> {
-        let source = std::fs::read_to_string(path)?;
-        let editor = EditorState::from_source(&source, &mut self.parser)
-            .ok_or_else(|| color_eyre::eyre::eyre!("Failed to parse {}", path))?;
+        let editor = EditorState::from_file(path, &mut self.parser)?;
         self.editor = Some(editor);
         Ok(())
     }
@@ -43,7 +51,60 @@ impl App {
 
     fn render(&self, frame: &mut Frame) {
         if let Some(ref editor) = self.editor {
-            ui::render(frame, editor);
+            ui::render(frame, editor, &self.palette, &self.registry);
+        }
+    }
+
+    fn handle_palette_key(&mut self, code: KeyCode) {
+        match code {
+            KeyCode::Esc => {
+                self.palette.close();
+            }
+            KeyCode::Backspace => {
+                if self.palette.query.is_empty() {
+                    self.palette.close();
+                } else {
+                    self.palette.backspace();
+                }
+            }
+            KeyCode::Char(ch) => {
+                self.palette.insert_char(ch);
+            }
+            KeyCode::Enter => {
+                // Execute first match
+                let query = self.palette.query.clone();
+                let results = self.registry.search(&query);
+                if let Some(cmd) = results.first() {
+                    let action = cmd.action.clone();
+                    self.palette.close();
+                    self.execute_command(action);
+                } else {
+                    self.palette.close();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn execute_command(&mut self, action: CommandAction) {
+        let editor = match self.editor.as_mut() {
+            Some(e) => e,
+            None => return,
+        };
+        match action {
+            CommandAction::NavigateUp => { editor.move_up(); }
+            CommandAction::NavigateDown => { editor.move_down(); }
+            CommandAction::NavigateLeft => { editor.move_left(); }
+            CommandAction::NavigateRight => { editor.move_right(); }
+            CommandAction::NextSlot => { editor.next_slot(); }
+            CommandAction::PrevSlot => { editor.prev_slot(); }
+            CommandAction::EnterTextMode => { editor.enter_text_mode(); }
+            CommandAction::Save => {
+                let _ = editor.save();
+            }
+            CommandAction::Quit => {
+                self.should_quit = true;
+            }
         }
     }
 
@@ -55,24 +116,51 @@ impl App {
                 self.should_quit = true;
             }
             Event::Key(KeyEvent { code, modifiers, .. }) => {
+                // Handle palette input when open
+                if self.palette.is_open {
+                    self.handle_palette_key(code);
+                    return Ok(());
+                }
+
+                use crate::editor::state::Mode;
+                // Peek at mode and handle palette-opening / save specially to avoid borrow issues
+                let mode = self.editor.as_ref().map(|e| e.mode());
+                let Some(mode) = mode else { return Ok(()); };
+
+                match mode {
+                    Mode::Structural => {
+                        match code {
+                            KeyCode::Char('q') => { self.should_quit = true; return Ok(()); }
+                            KeyCode::Char('p') if modifiers.contains(KeyModifiers::CONTROL) => {
+                                self.palette.open();
+                                return Ok(());
+                            }
+                            KeyCode::Char('s') if modifiers.contains(KeyModifiers::CONTROL) => {
+                                if let Some(ref editor) = self.editor {
+                                    let _ = editor.save();
+                                }
+                                return Ok(());
+                            }
+                            _ => {}
+                        }
+                    }
+                    Mode::TextInput => {}
+                }
+
                 let editor = match self.editor.as_mut() {
                     Some(e) => e,
                     None => return Ok(()),
                 };
                 let parser = &mut self.parser;
-                use crate::editor::state::Mode;
-                let mut quit = false;
-                match editor.mode() {
+                match mode {
                     Mode::TextInput => {
                         crate::editor::text_input::handle_text_key(editor, code, modifiers, parser);
                     }
                     Mode::Structural => match code {
-                        KeyCode::Char('q') => quit = true,
                         KeyCode::Enter => editor.enter_text_mode(),
                         _ => { handle_structural_key(editor, code, modifiers); }
                     },
                 }
-                if quit { self.should_quit = true; }
             }
             _ => {}
         }
