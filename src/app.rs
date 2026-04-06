@@ -10,6 +10,7 @@ use crate::ui::command_palette::CommandPaletteState;
 pub struct App {
     pub should_quit: bool,
     pub editor: Option<EditorState>,
+    pub show_help: bool,
     parser: UnisonParser,
     palette: CommandPaletteState,
     registry: CommandRegistry,
@@ -20,6 +21,7 @@ impl App {
         Self {
             should_quit: false,
             editor: None,
+            show_help: false,
             parser: UnisonParser::new(),
             palette: CommandPaletteState::new(),
             registry: CommandRegistry::new_with_builtins(),
@@ -51,7 +53,7 @@ impl App {
 
     fn render(&self, frame: &mut Frame) {
         if let Some(ref editor) = self.editor {
-            ui::render(frame, editor, &self.palette, &self.registry);
+            ui::render(frame, editor, &self.palette, &self.registry, self.show_help);
         }
     }
 
@@ -116,6 +118,12 @@ impl App {
                 self.should_quit = true;
             }
             Event::Key(KeyEvent { code, modifiers, .. }) => {
+                // F1 toggles help in any mode
+                if code == KeyCode::F(1) {
+                    self.show_help = !self.show_help;
+                    return Ok(());
+                }
+
                 // Handle palette input when open
                 if self.palette.is_open {
                     self.handle_palette_key(code);
