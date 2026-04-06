@@ -5,6 +5,7 @@ use crate::command::{CommandAction, CommandRegistry};
 use crate::editor::navigation::handle_structural_key;
 use crate::editor::state::EditorState;
 use crate::ui;
+use crate::ui::browser_state::BrowserState;
 use crate::ui::command_palette::CommandPaletteState;
 
 pub struct App {
@@ -14,6 +15,7 @@ pub struct App {
     parser: UnisonParser,
     palette: CommandPaletteState,
     registry: CommandRegistry,
+    pub browser: BrowserState,
 }
 
 impl App {
@@ -25,6 +27,7 @@ impl App {
             parser: UnisonParser::new(),
             palette: CommandPaletteState::new(),
             registry: CommandRegistry::new_with_builtins(),
+            browser: BrowserState::new(),
         }
     }
 
@@ -55,7 +58,7 @@ impl App {
 
     fn render(&self, frame: &mut Frame) {
         if let Some(ref editor) = self.editor {
-            ui::render(frame, editor, &self.palette, &self.registry, self.show_help);
+            ui::render(frame, editor, &self.palette, &self.registry, self.show_help, &self.browser);
         }
     }
 
