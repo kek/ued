@@ -1,0 +1,9 @@
+structural ability Store v where
+  get : v
+  put : v -> ()
+
+storeHandler : v -> Request {Store v} a -> a
+storeHandler state = cases
+  { a }           -> a
+  { get    -> k } -> handle k state with storeHandler state
+  { put v  -> k } -> handle k () with storeHandler v

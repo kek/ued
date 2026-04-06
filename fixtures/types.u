@@ -1,0 +1,5 @@
+structural type Tree a
+  = Leaf a
+  | Branch (Tree a) (Tree a)
+
+structural type Pair a b = Pair a b

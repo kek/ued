@@ -7,3 +7,8 @@ edition = "2024"
 ratatui = "0.29"
 crossterm = "0.28"
 color-eyre = "0.6"
+tree-sitter = "0.25"
+tree-sitter-unison = { path = "vendor/tree-sitter-unison" }
+
+[patch.'https://github.com/kylegoetz/tree-sitter-unison']
+tree-sitter-unison = { path = "vendor/tree-sitter-unison" }

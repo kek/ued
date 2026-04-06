@@ -1,0 +1,4 @@
+factorial : Nat -> Nat
+factorial = cases
+  0 -> 1
+  n -> n * factorial (n - 1)
