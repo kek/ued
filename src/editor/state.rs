@@ -59,7 +59,10 @@ impl EditorState {
     pub fn current_node(&self) -> &AstNode {
         let mut node = &self.ast;
         for &index in &self.cursor_path {
-            node = &node.children[index];
+            match node.children.get(index) {
+                Some(child) => node = child,
+                None => return &self.ast, // fallback to root if path is stale
+            }
         }
         node
     }
@@ -215,9 +218,15 @@ impl EditorState {
     }
 
     fn parent_node(&self) -> &AstNode {
+        if self.cursor_path.is_empty() {
+            return &self.ast;
+        }
         let mut node = &self.ast;
         for &index in &self.cursor_path[..self.cursor_path.len() - 1] {
-            node = &node.children[index];
+            match node.children.get(index) {
+                Some(child) => node = child,
+                None => return &self.ast,
+            }
         }
         node
     }
