@@ -4,6 +4,7 @@ use crate::ast::parser::UnisonParser;
 use crate::command::{CommandAction, CommandRegistry};
 use crate::editor::navigation::handle_structural_key;
 use crate::editor::state::EditorState;
+use crate::lsp::client::{LspClient, LspEvent};
 use crate::ucm::connection::UcmConnection;
 use crate::ui;
 use crate::ui::browser_state::BrowserState;
@@ -27,6 +28,7 @@ pub struct App {
     ucm: Option<UcmConnection>,
     pub docs: DocsState,
     focus: Focus,
+    lsp: Option<LspClient>,
 }
 
 impl App {
@@ -42,6 +44,7 @@ impl App {
             ucm: None,
             docs: DocsState::new(),
             focus: Focus::Editor,
+            lsp: None,
         }
     }
 
@@ -71,10 +74,67 @@ impl App {
             }
         }
 
+        // Try to connect to LSP
+        self.lsp = LspClient::connect("127.0.0.1", 5757).await;
+
+        // Send didOpen if LSP connected and editor has content
+        if let (Some(lsp), Some(editor)) = (&self.lsp, &self.editor) {
+            let uri = Self::editor_uri(editor);
+            lsp.did_open(&uri, editor.source()).await;
+        }
+
         while !self.should_quit {
             terminal.draw(|frame| self.render(frame))?;
             if crossterm::event::poll(std::time::Duration::from_millis(50))? {
                 self.handle_events().await?;
+            }
+
+            // Poll LSP events
+            if let Some(ref mut lsp) = self.lsp {
+                while let Ok(event) = lsp.events.try_recv() {
+                    match event {
+                        LspEvent::Diagnostics { diagnostics, .. } => {
+                            if let Some(ref mut editor) = self.editor {
+                                editor.set_diagnostics(diagnostics.clone());
+                            }
+                            // Update UCM status based on diagnostics
+                            let error_count = diagnostics.iter()
+                                .filter(|d| d.severity == Some(lsp_types::DiagnosticSeverity::ERROR))
+                                .count();
+                            if diagnostics.is_empty() {
+                                self.docs.ucm_status = UcmStatus::TypecheckOk;
+                            } else if error_count > 0 {
+                                self.docs.ucm_status = UcmStatus::TypecheckError(
+                                    format!("{} error{}", error_count, if error_count == 1 { "" } else { "s" })
+                                );
+                            }
+                        }
+                        LspEvent::Hover(contents) => {
+                            if let Some(contents) = contents {
+                                let text = extract_hover_text(&contents);
+                                if !text.is_empty() {
+                                    // Set the name from current editor node
+                                    if let Some(ref editor) = self.editor {
+                                        let node = editor.current_node();
+                                        if node.is_leaf() {
+                                            self.docs.definition_name = Some(node.text.clone());
+                                        } else {
+                                            self.docs.definition_name = Some(node.kind.clone());
+                                        }
+                                    }
+                                    self.docs.definition_type = Some(text);
+                                }
+                            } else {
+                                // Null hover result — clear
+                                self.docs.definition_name = None;
+                                self.docs.definition_type = None;
+                            }
+                        }
+                        LspEvent::Completions(_items) => {
+                            // Completions will be used in Phase 3
+                        }
+                    }
+                }
             }
         }
         Ok(())
@@ -254,7 +314,38 @@ impl App {
             }
             _ => {}
         }
+
+        // Sync document changes with LSP
+        if let Some(ref lsp) = self.lsp {
+            if let Some(ref mut editor) = self.editor {
+                let version = editor.increment_version();
+                let uri = Self::editor_uri(editor);
+                lsp.did_change(&uri, version, editor.source()).await;
+            }
+        }
+
+        // Request hover for current cursor position
+        if let Some(ref lsp) = self.lsp {
+            if let Some(ref editor) = self.editor {
+                if editor.mode() == crate::editor::state::Mode::Structural {
+                    let node = editor.current_node();
+                    let uri = Self::editor_uri(editor);
+                    lsp.hover(&uri, node.span.start_row as u32, node.span.start_col as u32).await;
+                }
+            }
+        }
+
         Ok(())
+    }
+
+    fn editor_uri(editor: &EditorState) -> String {
+        match editor.file_path() {
+            Some(path) => {
+                let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.into());
+                format!("file://{}", canonical.display())
+            }
+            None => "file:///tmp/ued-scratch.u".to_string(),
+        }
     }
 
     async fn browser_toggle_or_open(&mut self) {
@@ -299,5 +390,19 @@ impl App {
         }
         parts.reverse();
         parts.join(".")
+    }
+}
+
+fn extract_hover_text(contents: &lsp_types::HoverContents) -> String {
+    match contents {
+        lsp_types::HoverContents::Scalar(lsp_types::MarkedString::String(s)) => s.clone(),
+        lsp_types::HoverContents::Scalar(lsp_types::MarkedString::LanguageString(ls)) => ls.value.clone(),
+        lsp_types::HoverContents::Array(items) => {
+            items.iter().map(|item| match item {
+                lsp_types::MarkedString::String(s) => s.clone(),
+                lsp_types::MarkedString::LanguageString(ls) => ls.value.clone(),
+            }).collect::<Vec<_>>().join("\n")
+        }
+        lsp_types::HoverContents::Markup(markup) => markup.value.clone(),
     }
 }

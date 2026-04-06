@@ -59,6 +59,35 @@ fn render_code(frame: &mut Frame, area: Rect, editor: &EditorState) {
         lines.push(kind_line);
     }
 
+    // Show diagnostics below the code
+    if !editor.diagnostics().is_empty() {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "\u{2500}\u{2500} Diagnostics \u{2500}\u{2500}",
+            Style::default().fg(Color::Rgb(239, 68, 68)),
+        )));
+        for diag in editor.diagnostics() {
+            let severity = match diag.severity {
+                Some(lsp_types::DiagnosticSeverity::ERROR) => "error",
+                Some(lsp_types::DiagnosticSeverity::WARNING) => "warn",
+                Some(lsp_types::DiagnosticSeverity::INFORMATION) => "info",
+                Some(lsp_types::DiagnosticSeverity::HINT) => "hint",
+                _ => "note",
+            };
+            let style = match diag.severity {
+                Some(lsp_types::DiagnosticSeverity::ERROR) => Style::default().fg(Color::Rgb(239, 68, 68)),
+                Some(lsp_types::DiagnosticSeverity::WARNING) => Style::default().fg(Color::Rgb(251, 191, 36)),
+                _ => Style::default().fg(Color::Rgb(148, 163, 184)),
+            };
+            let loc = format!("  {}:{}: ", diag.range.start.line + 1, diag.range.start.character + 1);
+            lines.push(Line::from(vec![
+                Span::styled(loc, Style::default().fg(Color::Rgb(100, 116, 139))),
+                Span::styled(format!("[{}] ", severity), style),
+                Span::styled(diag.message.clone(), style),
+            ]));
+        }
+    }
+
     let paragraph = Paragraph::new(lines);
     frame.render_widget(paragraph, area);
 }

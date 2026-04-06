@@ -13,16 +13,21 @@ pub fn render(frame: &mut Frame, area: Rect, docs: &DocsState) {
 
     let mut lines: Vec<Line> = Vec::new();
 
-    if let Some(ref name) = docs.definition_name {
-        lines.push(Line::from(Span::styled(
-            name.clone(),
-            Style::default().fg(Color::Rgb(192, 132, 252)).add_modifier(Modifier::BOLD),
-        )));
-        if let Some(ref type_sig) = docs.definition_type {
+    if docs.definition_name.is_some() || docs.definition_type.is_some() {
+        if let Some(ref name) = docs.definition_name {
             lines.push(Line::from(Span::styled(
-                format!("  : {}", type_sig),
-                Style::default().fg(Color::Rgb(34, 211, 238)),
+                name.clone(),
+                Style::default().fg(Color::Rgb(192, 132, 252)).add_modifier(Modifier::BOLD),
             )));
+        }
+        if let Some(ref type_sig) = docs.definition_type {
+            // Hover info can be multi-line — render each line
+            for line in type_sig.lines() {
+                lines.push(Line::from(Span::styled(
+                    line.to_string(),
+                    Style::default().fg(Color::Rgb(34, 211, 238)),
+                )));
+            }
         }
         lines.push(Line::from(""));
     }

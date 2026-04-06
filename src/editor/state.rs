@@ -1,5 +1,6 @@
 use crate::ast::node::AstNode;
 use crate::ast::parser::UnisonParser;
+use lsp_types::Diagnostic;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -14,6 +15,8 @@ pub struct EditorState {
     mode: Mode,
     text_buffer: String,
     file_path: Option<String>,
+    diagnostics: Vec<Diagnostic>,
+    doc_version: i32,
 }
 
 impl EditorState {
@@ -26,6 +29,8 @@ impl EditorState {
             mode: Mode::Structural,
             text_buffer: String::new(),
             file_path: None,
+            diagnostics: Vec::new(),
+            doc_version: 0,
         })
     }
 
@@ -40,10 +45,17 @@ impl EditorState {
             mode: Mode::Structural,
             text_buffer: String::new(),
             file_path: Some(path.to_string()),
+            diagnostics: Vec::new(),
+            doc_version: 0,
         })
     }
 
     pub fn file_path(&self) -> Option<&str> { self.file_path.as_deref() }
+
+    pub fn diagnostics(&self) -> &[Diagnostic] { &self.diagnostics }
+    pub fn set_diagnostics(&mut self, diagnostics: Vec<Diagnostic>) { self.diagnostics = diagnostics; }
+    pub fn doc_version(&self) -> i32 { self.doc_version }
+    pub fn increment_version(&mut self) -> i32 { self.doc_version += 1; self.doc_version }
 
     pub fn save(&self) -> color_eyre::Result<()> {
         if let Some(ref path) = self.file_path {
